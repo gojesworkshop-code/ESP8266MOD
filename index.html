@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Idle Setting</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 20px auto; padding: 14px; background: #f4f5f7; color: #111; }
+    .box { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    label { display: block; font-size: 13px; margin-top: 10px; font-weight: 600; }
+    input, select, button { width: 100%; padding: 9px; margin-top: 4px; border-radius: 8px; border: 1px solid #bbb; font-size: 14px; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    button { cursor: pointer; font-weight: 600; }
+    .on { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .off { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .msg { font-family: monospace; font-size: 12px; background: #eef1f4; padding: 10px; border-radius: 8px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h3 style="margin:0;">ESP8266 Custom Idle</h3>
+    <label>IP / Host</label>
+    <input id="host" value="http://192.168.4.1">
+
+    <div class="row2">
+      <button id="btnOn" class="on" onclick="setPower(1)">ON</button>
+      <button id="btnOff" onclick="setPower(0)">OFF</button>
+    </div>
+
+    <label>Mode</label>
+    <select id="mode">
+      <option value="0">0 - Saklar (D5/D6/D7)</option>
+      <option value="1">1 - Beat A</option>
+      <option value="2">2 - Beat B</option>
+      <option value="3">3 - Beat C</option>
+      <option value="4" selected>4 - Custom</option>
+    </select>
+
+    <label>Sumber Kecepatan</label>
+    <select id="speedMode">
+      <option value="1" selected>1 - Web Slider</option>
+      <option value="0">0 - Trimpot (A0)</option>
+    </select>
+
+    <label>Speed (ms): <span id="speedLabel">100</span></label>
+    <input id="speed" type="range" min="25" max="500" step="5" value="100" oninput="speedLabel.textContent=this.value">
+
+    <label>Relay Logic</label>
+    <select id="activeLow">
+      <option value="0" selected>0 - Aktif HIGH</option>
+      <option value="1">1 - Aktif LOW</option>
+    </select>
+
+    <label>Custom Beat (16 karakter 0/1)</label>
+    <input id="beat" value="1010101010101010" maxlength="16">
+
+    <div class="row">
+      <button onclick="saveConfig()">Save</button>
+      <button onclick="loadConfig()">Load</button>
+      <button onclick="pingEsp()">Ping</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <div id="msg" class="msg">Siap. Hubungkan ke Wi-Fi "custom idle".</div>
+  </div>
+
+  <script>
+    let power = 1;
+    const $ = (id) => document.getElementById(id);
+    const base = () => $("host").value.trim().replace(/\/+$/, "");
+
+    function paintPower() {
+      $("btnOn").className = power ? "on" : "";
+      $("btnOff").className = !power ? "off" : "";
+    }
+
+    function applyData(d) {
+      power = Number(d.power ?? power);
+      $("mode").value = String(d.mode ?? $("mode").value);
+      $("speedMode").value = String(d.speedMode ?? $("speedMode").value);
+      $("speed").value = String(d.speed ?? $("speed").value);
+      $("speedLabel").textContent = $("speed").value;
+      $("activeLow").value = String(d.activeLow ?? $("activeLow").value);
+      if (d.beat) $("beat").value = d.beat;
+      paintPower();
+    }
+
+    async function setPower(val) {
+      power = val;
+      paintPower();
+      await sendApi({ power: val, save: 1 });
+    }
+
+    async function saveConfig() {
+      const beat = $("beat").value.padEnd(16, "0").slice(0, 16);
+      const payload = {
+        power,
+        mode: $("mode").value,
+        speedMode: $("speedMode").value,
+        speed: $("speed").value,
+        activeLow: $("activeLow").value,
+        beat,
+        save: 1
+      };
+      localStorage.setItem("idle_cfg_backup", JSON.stringify(payload));
+      await sendApi(payload);
+    }
+
+    async function loadConfig() {
+      try {
+        const r = await fetch(`${base()}/state`, { cache: "no-store" });
+        const d = await r.json();
+        applyData(d);
+        localStorage.setItem("idle_cfg_backup", JSON.stringify(d));
+        $("msg").textContent = "Load dari ESP8266: " + JSON.stringify(d);
+      } catch (e) {
+        const backup = localStorage.getItem("idle_cfg_backup");
+        if (backup) {
+          applyData(JSON.parse(backup));
+          $("msg").textContent = "ESP offline, load backup HP: " + backup;
+        } else {
+          $("msg").textContent = "Gagal load: " + e.message;
+        }
+      }
+    }
+
+    async function sendApi(params) {
+      const qs = new URLSearchParams(params).toString();
+      try {
+        const r = await fetch(`${base()}/api?${qs}`, { cache: "no-store" });
+        const d = await r.json();
+        applyData(d);
+        $("msg").textContent = "OK: " + JSON.stringify(d);
+      } catch (e) {
+        $("msg").textContent = "Gagal kirim: " + e.message;
+      }
+    }
+
+    async function pingEsp() {
+      try {
+        const r = await fetch(`${base()}/ping`, { cache: "no-store" });
+        $("msg").textContent = "Ping: " + await r.text();
+      } catch (e) {
+        $("msg").textContent = "Ping gagal: " + e.message;
+      }
+    }
+
+    paintPower();
+  </script>
+</body>
+</html>
