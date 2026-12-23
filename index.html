@@ -3,151 +3,208 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Custom Idle Setting</title>
+  <title>aRacer-Style HUD • custom idle</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 20px auto; padding: 14px; background: #f4f5f7; color: #111; }
-    .box { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-    label { display: block; font-size: 13px; margin-top: 10px; font-weight: 600; }
-    input, select, button { width: 100%; padding: 9px; margin-top: 4px; border-radius: 8px; border: 1px solid #bbb; font-size: 14px; }
-    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    button { cursor: pointer; font-weight: 600; }
-    .on { background: #16a34a; color: #fff; border-color: #16a34a; }
-    .off { background: #dc2626; color: #fff; border-color: #dc2626; }
-    .msg { font-family: monospace; font-size: 12px; background: #eef1f4; padding: 10px; border-radius: 8px; word-break: break-all; }
+    :root {
+      --bg: #0b0f14; --card: #131a22; --card2: #1a2430;
+      --text: #eef3f8; --muted: #8fa1b5; --accent: #ff5a1f;
+      --ok: #00d18f; --bad: #ff3b5c; --line: rgba(255,255,255,.1);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 16px; color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #182332 0%, var(--bg) 62%);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 16px; padding: 14px;
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.1rem; }
+    .sub { margin: 2px 0 0; color: var(--muted); font-size: .84rem; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px; background: var(--card2);
+      border: 1px solid var(--line); font-size: .82rem; font-weight: 700;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+    .pill.ok .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .grid-modes { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; }
+    .grid-beat { display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 8px; }
+    @media (max-width: 560px) {
+      .grid-modes { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .grid-beat { grid-template-columns: repeat(4, minmax(0,1fr)); }
+    }
+    input[type="text"] {
+      flex: 1; min-width: 190px; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: .92rem;
+    }
+    button {
+      border: 1px solid var(--line); background: var(--card2); color: var(--text);
+      padding: 10px 12px; border-radius: 12px; font-weight: 600; cursor: pointer;
+    }
+    button.active { border-color: var(--accent); background: rgba(255,90,31,.22); color: #ffd9cb; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.on { border-color: var(--ok); background: rgba(0,209,143,.18); color: #b8ffea; }
+    button.off { border-color: var(--bad); background: rgba(255,59,92,.18); color: #ffc4cf; }
+    .step { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; }
+    .step span { font-size: .7rem; color: var(--muted); }
+    .step.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .step.on span { color: rgba(255,255,255,.85); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .log {
+      font-family: ui-monospace, monospace; font-size: .8rem; color: var(--muted);
+      background: var(--card2); padding: 10px 12px; border-radius: 10px; word-break: break-word;
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h3 style="margin:0;">ESP8266 Custom Idle</h3>
-    <label>IP / Host</label>
-    <input id="host" value="http://192.168.4.1">
-
-    <div class="row2">
-      <button id="btnOn" class="on" onclick="setPower(1)">ON</button>
-      <button id="btnOff" onclick="setPower(0)">OFF</button>
+  <div class="wrap">
+    <div class="card top">
+      <div>
+        <h1>aRacer-Style HUD • custom idle</h1>
+        <p class="sub">Kontrol terpisah ke ESP8266 (EEPROM tersimpan)</p>
+      </div>
+      <div id="pill" class="pill"><span class="dot"></span><span id="pillText">Offline</span></div>
     </div>
 
-    <label>Mode</label>
-    <select id="mode">
-      <option value="0">0 - Saklar (D5/D6/D7)</option>
-      <option value="1">1 - Beat A</option>
-      <option value="2">2 - Beat B</option>
-      <option value="3">3 - Beat C</option>
-      <option value="4" selected>4 - Custom</option>
-    </select>
-
-    <label>Sumber Kecepatan</label>
-    <select id="speedMode">
-      <option value="1" selected>1 - Web Slider</option>
-      <option value="0">0 - Trimpot (A0)</option>
-    </select>
-
-    <label>Speed (ms): <span id="speedLabel">100</span></label>
-    <input id="speed" type="range" min="25" max="500" step="5" value="100" oninput="speedLabel.textContent=this.value">
-
-    <label>Relay Logic</label>
-    <select id="activeLow">
-      <option value="0" selected>0 - Aktif HIGH</option>
-      <option value="1">1 - Aktif LOW</option>
-    </select>
-
-    <label>Custom Beat (16 karakter 0/1)</label>
-    <input id="beat" value="1010101010101010" maxlength="16">
-
-    <div class="row">
-      <button onclick="saveConfig()">Save</button>
-      <button onclick="loadConfig()">Load</button>
-      <button onclick="pingEsp()">Ping</button>
+    <div class="card row">
+      <input id="hostInput" type="text" value="http://192.168.4.1" autocomplete="off">
+      <button id="btnPing" class="primary" type="button">Cek /ping</button>
+      <button id="btnPower" class="on" type="button">Power: ON</button>
+      <button id="btnLogic" type="button">Relay: Aktif HIGH</button>
     </div>
-  </div>
 
-  <div class="box">
-    <div id="msg" class="msg">Siap. Hubungkan ke Wi-Fi "custom idle".</div>
+    <div class="card">
+      <p class="sub" style="margin:0 0 8px;">Mode Pola</p>
+      <div id="modes" class="grid-modes">
+        <button data-m="0" type="button">0: Saklar</button>
+        <button data-m="1" type="button">1: Beat A</button>
+        <button data-m="2" type="button">2: Beat B</button>
+        <button data-m="3" type="button">3: Beat C</button>
+        <button data-m="4" type="button" class="active">4: Custom</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="top" style="margin-bottom:6px;">
+        <span class="sub">Interval Kecepatan</span>
+        <strong id="spdVal">100 ms</strong>
+      </div>
+      <input id="spdRange" type="range" min="25" max="500" step="5" value="100">
+      <div class="row" style="margin-top:8px;">
+        <button id="btnSrcWeb" class="active" type="button">Sumber: Web</button>
+        <button id="btnSrcPot" type="button">Sumber: Trimpot</button>
+        <button id="btnSendSpd" class="primary" type="button">Simpan Speed</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="top" style="margin-bottom:8px;">
+        <span class="sub">Custom Beat (16 Step)</span>
+        <div class="row">
+          <button id="btnAlt" type="button">1010...</button>
+          <button id="btnClr" type="button">Clear</button>
+          <button id="btnSaveBeat" class="primary" type="button">Simpan Beat</button>
+        </div>
+      </div>
+      <div id="beatGrid" class="grid-beat"></div>
+    </div>
+
+    <div class="card">
+      <div id="log" class="log">Sambungkan ke Wi-Fi "custom idle" lalu tekan Cek /ping.</div>
+    </div>
   </div>
 
   <script>
-    let power = 1;
+    const st = { power: 1, mode: 4, speedMode: 1, speed: 100, activeLow: 0, beat: "1010101010101010".split("") };
     const $ = (id) => document.getElementById(id);
-    const base = () => $("host").value.trim().replace(/\/+$/, "");
 
-    function paintPower() {
-      $("btnOn").className = power ? "on" : "";
-      $("btnOff").className = !power ? "off" : "";
+    const savedHost = localStorage.getItem("esp_hud_host");
+    if (savedHost) $("hostInput").value = savedHost;
+
+    function baseUrl() {
+      const v = $("hostInput").value.trim().replace(/\/+$/, "");
+      localStorage.setItem("esp_hud_host", v);
+      return v;
     }
 
-    function applyData(d) {
-      power = Number(d.power ?? power);
-      $("mode").value = String(d.mode ?? $("mode").value);
-      $("speedMode").value = String(d.speedMode ?? $("speedMode").value);
-      $("speed").value = String(d.speed ?? $("speed").value);
-      $("speedLabel").textContent = $("speed").value;
-      $("activeLow").value = String(d.activeLow ?? $("activeLow").value);
-      if (d.beat) $("beat").value = d.beat;
-      paintPower();
+    function render() {
+      $("btnPower").textContent = st.power ? "Power: ON" : "Power: OFF";
+      $("btnPower").className = st.power ? "on" : "off";
+      $("btnLogic").textContent = st.activeLow ? "Relay: Aktif LOW" : "Relay: Aktif HIGH";
+      $("btnSrcWeb").classList.toggle("active", st.speedMode === 1);
+      $("btnSrcPot").classList.toggle("active", st.speedMode === 0);
+      $("spdRange").value = st.speed;
+      $("spdVal").textContent = st.speed + " ms";
+      document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("active", Number(b.dataset.m) === st.mode));
+      const g = $("beatGrid"); g.innerHTML = "";
+      st.beat.forEach((v, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "step" + (v === "1" ? " on" : "");
+        b.innerHTML = `<span>#${i+1}</span><strong>${v === "1" ? "ON" : "OFF"}</strong>`;
+        b.onclick = () => { st.beat[i] = st.beat[i] === "1" ? "0" : "1"; render(); };
+        g.appendChild(b);
+      });
     }
 
-    async function setPower(val) {
-      power = val;
-      paintPower();
-      await sendApi({ power: val, save: 1 });
+    function setOnline(ok, txt) {
+      $("pill").classList.toggle("ok", ok);
+      $("pillText").textContent = txt || (ok ? "Connected" : "Offline");
     }
 
-    async function saveConfig() {
-      const beat = $("beat").value.padEnd(16, "0").slice(0, 16);
-      const payload = {
-        power,
-        mode: $("mode").value,
-        speedMode: $("speedMode").value,
-        speed: $("speed").value,
-        activeLow: $("activeLow").value,
-        beat,
-        save: 1
-      };
-      localStorage.setItem("idle_cfg_backup", JSON.stringify(payload));
-      await sendApi(payload);
-    }
-
-    async function loadConfig() {
-      try {
-        const r = await fetch(`${base()}/state`, { cache: "no-store" });
-        const d = await r.json();
-        applyData(d);
-        localStorage.setItem("idle_cfg_backup", JSON.stringify(d));
-        $("msg").textContent = "Load dari ESP8266: " + JSON.stringify(d);
-      } catch (e) {
-        const backup = localStorage.getItem("idle_cfg_backup");
-        if (backup) {
-          applyData(JSON.parse(backup));
-          $("msg").textContent = "ESP offline, load backup HP: " + backup;
-        } else {
-          $("msg").textContent = "Gagal load: " + e.message;
-        }
-      }
-    }
-
-    async function sendApi(params) {
+    async function callApi(params = {}) {
       const qs = new URLSearchParams(params).toString();
+      const url = `${baseUrl()}${qs ? `/api?${qs}` : "/state"}`;
       try {
-        const r = await fetch(`${base()}/api?${qs}`, { cache: "no-store" });
+        const r = await fetch(url, { cache: "no-store" });
         const d = await r.json();
-        applyData(d);
-        $("msg").textContent = "OK: " + JSON.stringify(d);
+        Object.assign(st, {
+          power: Number(d.power), mode: Number(d.mode),
+          speedMode: Number(d.speedMode), speed: Number(d.speed),
+          activeLow: Number(d.activeLow)
+        });
+        if (typeof d.beat === "string" && d.beat.length === 16) st.beat = d.beat.split("");
+        render();
+        setOnline(true, "Connected");
+        $("log").textContent = `${url} -> ${JSON.stringify(d)}`;
       } catch (e) {
-        $("msg").textContent = "Gagal kirim: " + e.message;
+        setOnline(false, "Offline");
+        $("log").textContent = `Error: ${e.message}`;
       }
     }
 
-    async function pingEsp() {
+    $("btnPing").onclick = async () => {
+      const url = `${baseUrl()}/ping`;
       try {
-        const r = await fetch(`${base()}/ping`, { cache: "no-store" });
-        $("msg").textContent = "Ping: " + await r.text();
+        const r = await fetch(url, { cache: "no-store" });
+        const t = await r.text();
+        setOnline(r.ok, "Connected");
+        $("log").textContent = `${url} -> ${t}`;
+        callApi();
       } catch (e) {
-        $("msg").textContent = "Ping gagal: " + e.message;
+        setOnline(false, "Offline");
+        $("log").textContent = `/ping gagal: ${e.message}`;
       }
-    }
+    };
 
-    paintPower();
+    $("btnPower").onclick = () => callApi({ power: st.power ? 0 : 1 });
+    $("btnLogic").onclick = () => callApi({ activeLow: st.activeLow ? 0 : 1 });
+    document.querySelectorAll("#modes button").forEach(b => b.onclick = () => callApi({ mode: b.dataset.m }));
+    $("spdRange").oninput = () => { st.speed = Number($("spdRange").value); $("spdVal").textContent = st.speed + " ms"; };
+    $("btnSrcWeb").onclick = () => callApi({ speedMode: 1, speed: st.speed });
+    $("btnSrcPot").onclick = () => callApi({ speedMode: 0 });
+    $("btnSendSpd").onclick = () => callApi({ speedMode: 1, speed: st.speed });
+    $("btnAlt").onclick = () => { st.beat = "1010101010101010".split(""); render(); };
+    $("btnClr").onclick = () => { st.beat = "0000000000000000".split(""); render(); };
+    $("btnSaveBeat").onclick = () => callApi({ mode: 4, beat: st.beat.join("") });
+
+    render();
   </script>
 </body>
 </html>
